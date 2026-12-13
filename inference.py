@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
 
-@dataclass
+@dataclass(frozen=True)
 class ArgParseArguments:
     model: str
     images: list[str]
@@ -20,9 +20,6 @@ class ArgParseArguments:
 
 
 def parse_arguments() -> ArgParseArguments:
-    # defaults values if not provided:
-    # number_of_guesses: 3
-    # device: "auto" (Mac GPU if available, else CUDA, else CPU)
     parser = argparse.ArgumentParser(
         description="Classify images with a classifier trained by dino-classifier-training.ipynb."
     )
@@ -46,7 +43,6 @@ def parse_arguments() -> ArgParseArguments:
         choices=["auto", "mps", "cuda", "cpu"],
         help="Where to run the model.",
     )
-
     args = parser.parse_args()
     return ArgParseArguments(
         model=args.model,
@@ -56,70 +52,15 @@ def parse_arguments() -> ArgParseArguments:
     )
 
 
-# read the arguments before the slow imports below (torch, transformers take seconds to load),
-# so --help and argument mistakes answer straight away
-if __name__ == "__main__":
-    arguments: ArgParseArguments = parse_arguments()
-
-os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # the odd op MPS lacks runs on CPU instead of failing
-# everything needed is in the .pt file (or Hugging Face's local cache): never contact Hugging Face
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-
-import torch  # noqa: E402
-import torch.nn as nn  # noqa: E402
-import torch.nn.functional as functional  # noqa: E402
-from PIL import Image  # noqa: E402
-from torchvision.transforms import v2  # noqa: E402
-from transformers import AutoConfig, AutoModel  # noqa: E402
+def set_runtime_environment() -> None:
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 
-# ---- the same classifier and image preparation as in dino-classifier-training.ipynb ----
+def choose_device(requested_device: str):
+    import torch
 
-
-class Classifier(nn.Module):
-    def __init__(self, backbone, number_of_classes):
-        super().__init__()
-        self.backbone = backbone
-        # the backbone's output starts with a class token (and, in DINOv3, register tokens) before the patch tokens
-        self.number_of_tokens_before_patches = 1 + getattr(backbone.config, "num_register_tokens", 0)
-        feature_size = 2 * backbone.config.hidden_size  # class token + mean of the patch tokens
-        self.head = nn.Sequential(nn.LayerNorm(feature_size), nn.Dropout(0.2), nn.Linear(feature_size, number_of_classes))
-
-    def image_fingerprint(self, images):
-        backbone_output = self.backbone(pixel_values=images)
-        patch_tokens = backbone_output.last_hidden_state[:, self.number_of_tokens_before_patches:]
-        return torch.cat([backbone_output.pooler_output, patch_tokens.mean(dim=1)], dim=1)
-
-    def forward(self, images):
-        return self.head(self.image_fingerprint(images))
-
-
-class PadToSquare:
-    # white padding (most product photos are on white), so resizing never cuts off part of the board
-    def __call__(self, image):
-        width, height = image.size
-        side = max(width, height)
-        square_canvas = Image.new("RGB", (side, side), (255, 255, 255))
-        square_canvas.paste(image, ((side - width) // 2, (side - height) // 2))
-        return square_canvas
-
-
-def make_evaluation_transform(image_size, normalisation_mean, normalisation_standard_deviation):
-    # exactly what validation and test images got during training: no augmentation
-    return v2.Compose([
-        PadToSquare(),
-        v2.ToImage(),
-        v2.Resize((image_size, image_size), antialias=True),
-        v2.ToDtype(torch.float32, scale=True),
-        v2.Normalize(normalisation_mean, normalisation_standard_deviation),
-    ])
-
-
-# ---- inference ----
-
-
-def choose_device(requested_device: str) -> torch.device:
     if requested_device != "auto":
         return torch.device(requested_device)
     if torch.backends.mps.is_available():
@@ -127,14 +68,6 @@ def choose_device(requested_device: str) -> torch.device:
     if torch.cuda.is_available():
         return torch.device("cuda")
     return torch.device("cpu")
-
-
-@dataclass
-class LoadedClassifier:
-    classifier: Classifier
-    evaluation_transform: v2.Compose
-    class_names: list[str]
-    run_name: str
 
 
 @dataclass(frozen=True)
@@ -173,14 +106,63 @@ class SavedClassifierArtifact:
         )
 
 
-def load_classifier(model_path: str, device: torch.device) -> LoadedClassifier:
+@dataclass(frozen=True)
+class LoadedClassifier:
+    classifier: object
+    evaluation_transform: object
+    class_names: list[str]
+    run_name: str
+
+
+def load_classifier(model_path: str, device) -> LoadedClassifier:
+    import torch
+    import torch.nn as nn
+    from PIL import Image
+    from torchvision.transforms import v2
+    from transformers import AutoConfig, AutoModel
+
+    class Classifier(nn.Module):
+        def __init__(self, backbone: nn.Module, number_of_classes: int) -> None:
+            super().__init__()
+            self.backbone = backbone
+            self.number_of_tokens_before_patches = 1 + getattr(backbone.config, "num_register_tokens", 0)
+            feature_size = 2 * backbone.config.hidden_size
+            self.head = nn.Sequential(nn.LayerNorm(feature_size), nn.Dropout(0.2), nn.Linear(feature_size, number_of_classes))
+
+        def forward(self, images: torch.Tensor) -> torch.Tensor:
+            backbone_output = self.backbone(pixel_values=images)
+            patch_tokens = backbone_output.last_hidden_state[:, self.number_of_tokens_before_patches:]
+            features = torch.cat([backbone_output.pooler_output, patch_tokens.mean(dim=1)], dim=1)
+            return self.head(features)
+
+    class PadToSquare:
+        def __call__(self, image: Image.Image) -> Image.Image:
+            width, height = image.size
+            side = max(width, height)
+            square_canvas = Image.new("RGB", (side, side), (255, 255, 255))
+            square_canvas.paste(image, ((side - width) // 2, (side - height) // 2))
+            return square_canvas
+
+    def make_evaluation_transform(
+        image_size: int,
+        normalisation_mean: list[float],
+        normalisation_standard_deviation: list[float],
+    ) -> v2.Compose:
+        return v2.Compose(
+            [
+                PadToSquare(),
+                v2.ToImage(),
+                v2.Resize((image_size, image_size), antialias=True),
+                v2.ToDtype(torch.float32, scale=True),
+                v2.Normalize(normalisation_mean, normalisation_standard_deviation),
+            ]
+        )
+
     payload = torch.load(model_path, map_location="cpu", weights_only=False)
     artifact = SavedClassifierArtifact.from_payload(payload)
     configuration = artifact.configuration
     hugging_face_model_id = configuration.hugging_face_model_id
 
-    # the saved file holds all weights (backbone and head); only the backbone's layout (its config) is needed.
-    # Newer model files carry the config themselves; older ones use the copy cached on this machine during training.
     if artifact.backbone_config is not None:
         backbone_config_values = dict(artifact.backbone_config)
         backbone_config = AutoConfig.for_model(backbone_config_values.pop("model_type"), **backbone_config_values)
@@ -193,23 +175,35 @@ def load_classifier(model_path: str, device: torch.device) -> LoadedClassifier:
                 f"Hugging Face cache. Re-save the model with the current notebook, or run once with network access "
                 f"after removing HF_HUB_OFFLINE from this script."
             ) from error
+
     backbone = AutoModel.from_config(backbone_config)
     classifier = Classifier(backbone, len(artifact.class_names))
     classifier.load_state_dict(artifact.state_dict)
     classifier.to(device).eval()
-
     evaluation_transform = make_evaluation_transform(
         configuration.image_size, artifact.normalisation_mean, artifact.normalisation_standard_deviation
     )
     logger.info(
         f"Loaded {configuration.run_name} ({hugging_face_model_id}, {len(artifact.class_names)} classes) on {device}"
     )
-    return LoadedClassifier(classifier, evaluation_transform, artifact.class_names, configuration.run_name)
+    return LoadedClassifier(
+        classifier=classifier,
+        evaluation_transform=evaluation_transform,
+        class_names=artifact.class_names,
+        run_name=configuration.run_name,
+    )
 
 
 def predict_image_classes(
-    image_path: str, loaded: LoadedClassifier, device: torch.device, number_of_guesses: int
+    image_path: str,
+    loaded: LoadedClassifier,
+    device,
+    number_of_guesses: int,
 ) -> list[tuple[str, float]]:
+    import torch
+    import torch.nn.functional as functional
+    from PIL import Image
+
     with Image.open(image_path) as image:
         image_tensor = loaded.evaluation_transform(image.convert("RGB")).unsqueeze(0).to(device)
     with torch.no_grad():
@@ -221,10 +215,14 @@ def predict_image_classes(
     ]
 
 
-if __name__ == "__main__":
+def main() -> None:
+    arguments = parse_arguments()
     logger.debug(f"Model: {arguments.model}")
     logger.debug(f"Images: {arguments.images}")
+    if not os.path.isfile(arguments.model):
+        raise SystemExit(f"Model file not found: {arguments.model}")
 
+    set_runtime_environment()
     device = choose_device(arguments.device)
     loaded_classifier = load_classifier(arguments.model, device)
 
@@ -234,10 +232,14 @@ if __name__ == "__main__":
             continue
         try:
             guesses = predict_image_classes(image_path, loaded_classifier, device, arguments.number_of_guesses)
-        except OSError as error:  # not an image Pillow can read
+        except OSError as error:
             logger.error(f"Couldn't read {image_path}: {error}")
             continue
         print(f"\n{image_path}")
         for rank, (class_name, probability) in enumerate(guesses, start=1):
             bar = "█" * round(probability * 20)
             print(f"  {rank}. {class_name:40s} {probability:6.1%}  {bar}")
+
+
+if __name__ == "__main__":
+    main()
