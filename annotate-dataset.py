@@ -10,8 +10,6 @@ import tkinter as tk
 
 from PIL import Image, ImageTk
 
-from cleanup_dataset import read_classes, remove_missing_images, update_class_to_link, write_classes
-
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(module)s:%(lineno)d - %(levelname)s - %(message)s",
@@ -23,6 +21,7 @@ logging.getLogger("PIL").setLevel(logging.WARNING)
 MAX_IMAGE_SIZE = (900, 600)
 MAX_SUGGESTIONS = 8
 ANNOTATED_COLUMNS = ["class_id", "class_name", "image"]
+CLASSES_COLUMNS = ["num", "search_term", "title", "image_paths"]
 
 
 @dataclass
@@ -53,6 +52,76 @@ def parse_arguments() -> ArgParseArguments:
 class ImageItem:
     title: str  # scraped product title, shown as a hint
     image_path: str  # file name, relative to the dataset folder
+
+
+@dataclass
+class ClassRow:
+    num: str
+    search_term: str
+    title: str
+    image_paths: list[str]
+
+
+def read_classes(classes_file_path: str) -> list[ClassRow]:
+    with open(classes_file_path, "r", encoding="utf-8", newline="") as classes_file:
+        reader = csv.DictReader(classes_file)
+        return [
+            ClassRow(
+                num=row["num"],
+                search_term=row.get("search_term") or "",
+                title=row["title"],
+                image_paths=[p for p in row["image_paths"].split("|") if p],
+            )
+            for row in reader
+        ]
+
+
+def remove_missing_images(classes: list[ClassRow], output_folder: str) -> list[ClassRow]:
+    cleaned_classes = []
+    for class_row in classes:
+        existing_paths = [p for p in class_row.image_paths if os.path.isfile(os.path.join(output_folder, p))]
+        removed = len(class_row.image_paths) - len(existing_paths)
+        if removed:
+            logger.debug(f"'{class_row.title}': {removed} image(s) deleted, {len(existing_paths)} left")
+        if not existing_paths:
+            logger.info(f"Dropping class '{class_row.title}': no images left")
+            continue
+        cleaned_classes.append(ClassRow(class_row.num, class_row.search_term, class_row.title, existing_paths))
+    return cleaned_classes
+
+
+def write_csv(file_path: str, columns: list[str], rows: list[list]) -> None:
+    temp_file_path = f"{file_path}.tmp"
+    with open(temp_file_path, "w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(columns)
+        writer.writerows(rows)
+    os.replace(temp_file_path, file_path)
+
+
+def write_classes(classes: list[ClassRow], classes_file_path: str) -> None:
+    write_csv(
+        classes_file_path,
+        CLASSES_COLUMNS,
+        [
+            [class_num, class_row.search_term, class_row.title, "|".join(class_row.image_paths)]
+            for class_num, class_row in enumerate(classes)
+        ],
+    )
+
+
+def update_class_to_link(classes: list[ClassRow], class_to_link_file_path: str) -> None:
+    if not os.path.isfile(class_to_link_file_path):
+        return
+    with open(class_to_link_file_path, "r", encoding="utf-8", newline="") as file:
+        links_by_old_num = {row["num"]: row["link"] for row in csv.DictReader(file)}
+    new_num_by_old_num = {class_row.num: class_num for class_num, class_row in enumerate(classes)}
+    rows = [
+        [new_num_by_old_num[old_num], link]
+        for old_num, link in links_by_old_num.items()
+        if old_num in new_num_by_old_num
+    ]
+    write_csv(class_to_link_file_path, ["num", "link"], sorted(rows))
 
 
 class AnnotationStore:
