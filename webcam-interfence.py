@@ -87,7 +87,7 @@ def set_runtime_environment() -> None:
 
 
 def choose_device(requested_device: str):
-    import torch
+    import torch 
 
     if requested_device != "auto":
         return torch.device(requested_device)
@@ -195,14 +195,11 @@ def load_classifier(model_path: str, device) -> LoadedClassifier:
         backbone_config_values = dict(artifact.backbone_config)
         backbone_config = AutoConfig.for_model(backbone_config_values.pop("model_type"), **backbone_config_values)
     else:
-        try:
-            backbone_config = AutoConfig.from_pretrained(hugging_face_model_id, local_files_only=True)
-        except OSError as error:
-            raise SystemExit(
-                f"{model_path} doesn't contain the backbone config and {hugging_face_model_id} isn't in the local "
-                f"Hugging Face cache. Re-save the model with the current notebook, or run once with network access "
-                f"after removing HF_HUB_OFFLINE from this script."
-            ) from error
+        raise SystemExit(
+            f"{model_path} doesn't contain embedded backbone_config. "
+            "This script is strict offline and only supports artifacts saved with backbone_config included. "
+            "Re-save the model with the current notebook."
+        )
 
     backbone = AutoModel.from_config(backbone_config)
     classifier = Classifier(backbone, len(artifact.class_names))
