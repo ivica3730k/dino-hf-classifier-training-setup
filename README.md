@@ -26,7 +26,3 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Notes
-
-- `scrape.py` is intentionally ignored from publishing scope for now.
-- Training outputs are not committed (`prepared_dataset/`, `model_output/`, local caches).
