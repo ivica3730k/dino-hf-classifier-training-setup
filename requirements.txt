@@ -1,0 +1,12 @@
+torch
+torchvision>=0.20
+transformers>=4.56
+huggingface_hub
+safetensors
+pillow
+numpy
+pandas
+matplotlib
+tqdm
+ipywidgets
+jupyterlab
