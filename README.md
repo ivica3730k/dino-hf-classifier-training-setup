@@ -110,6 +110,12 @@ The notebook writes these files to `model_output/<run name>/`:
 
 It also compares the accuracy, file size, and speed of each model.
 
+Example: test-set confusion matrices for the run `dinov3-base-unfreeze2` (43 test images, 4 classes), before and after quantization. The int8 model gets one more MEGA image wrong.
+
+| Before: ONNX float32, 43 of 43 correct | After: int8 static (percentile calibration), 42 of 43 correct |
+| --- | --- |
+| ![Confusion matrix of the float32 ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_onnx_float32.png) | ![Confusion matrix of the int8 static ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_int8-static-percentile.png) |
+
 ## 6. Classify images
 
 Classify image files:
@@ -129,6 +135,17 @@ Both scripts accept a `.pt` file from step 4 or an `.onnx` file from step 5. Oth
 - `--number_of_guesses N`: show the N most likely classes. The default is 3.
 - `--device auto|mps|cuda|cpu`: select where the model runs. The default is `auto`.
 - `--camera-device N` (webcam only): select the camera. Use `--camera-device-list-all` to list the cameras.
+
+### Examples
+
+The int8 ONNX model runs on the CPU. It finds MEGA with 91.1% confidence. The full run takes less than 1 second, including the model load.
+
+![Inference with the int8 ONNX model](examples/image.png)
+
+The next example classifies one photo with two models. The int8 ONNX model runs on the CPU and the `.pt` model runs on the Mac GPU. Both models give UNO as the top class. The `.pt` run takes 15 seconds, and the model load uses most of that time.
+
+
+![Inference with the int8 ONNX model and the .pt model](examples/image2.png)
 
 ## Folder layout
 
