@@ -14,7 +14,7 @@ Base repository for preparing image datasets, annotating classes, training DINO-
 
 2. **Prepare your dataset files in `dataset/`**
    - put raw/unlabeled images in `dataset/`
-   - `classes.txt` is generated automatically by internal data preparation tooling
+   - ensure `classes.txt` is already present in `dataset/` (it is generated automatically by internal data preparation tooling before this workflow)
 
 3. **Annotate images (annotation tool)**
 
