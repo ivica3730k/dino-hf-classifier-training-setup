@@ -271,7 +271,13 @@ def load_pytorch_classifier(model_path: str, device) -> LoadedClassifier:
             "Re-save the model with the current notebook."
         )
 
-    backbone = AutoModel.from_config(backbone_config)
+    try:
+        from transformers.initialization import no_init_weights
+    except ImportError:  # older transformers versions keep it here
+        from transformers.modeling_utils import no_init_weights
+
+    with no_init_weights():  # skip filling the weights with random numbers: load_state_dict below replaces every one
+        backbone = AutoModel.from_config(backbone_config)
     classifier = Classifier(backbone, len(artifact.class_names))
     classifier.load_state_dict(artifact.state_dict)
     classifier.to(device).eval()
