@@ -30,7 +30,9 @@ def parse_arguments() -> ArgParseArguments:
         help="Trained classifier: a .pt file from the notebook or an exported .onnx file (float32 or int8), "
         "e.g. model_output/dinov2-base-unfreeze0/classifier_dinov2-base-unfreeze0.pt",
     )
-    parser.add_argument("images", nargs="+", help="One or more image files to classify.")
+    parser.add_argument(
+        "images", nargs="+", help="One or more image files to classify."
+    )
     parser.add_argument(
         "--number_of_guesses",
         type=int,
@@ -79,7 +81,11 @@ def choose_onnx_providers(requested_device: str) -> list[str]:
     device_name = requested_device.split(":")[0]
     if device_name == "auto":
         # the Mac's CoreML provider is only used when asked for (--device mps): it doesn't support every operation
-        return [provider for provider in ("CUDAExecutionProvider", "CPUExecutionProvider") if provider in available_providers]
+        return [
+            provider
+            for provider in ("CUDAExecutionProvider", "CPUExecutionProvider")
+            if provider in available_providers
+        ]
     provider_of_device = {
         "cuda": "CUDAExecutionProvider",
         "mps": "CoreMLExecutionProvider",
@@ -91,7 +97,11 @@ def choose_onnx_providers(requested_device: str) -> list[str]:
             f"--device {device_name} needs ONNX Runtime's {wanted_provider}, which this onnxruntime install doesn't have "
             f"(available: {', '.join(available_providers)})."
         )
-    return [wanted_provider] if wanted_provider == "CPUExecutionProvider" else [wanted_provider, "CPUExecutionProvider"]
+    return (
+        [wanted_provider]
+        if wanted_provider == "CPUExecutionProvider"
+        else [wanted_provider, "CPUExecutionProvider"]
+    )
 
 
 @dataclass(frozen=True)
@@ -126,7 +136,9 @@ class SavedClassifierArtifact:
             configuration=ModelConfiguration.from_dict(payload["configuration"]),
             backbone_config=payload.get("backbone_config"),
             normalisation_mean=payload["normalisation_mean"],
-            normalisation_standard_deviation=payload["normalisation_standard_deviation"],
+            normalisation_standard_deviation=payload[
+                "normalisation_standard_deviation"
+            ],
         )
 
 
@@ -143,29 +155,42 @@ class OnnxModelSettings:
 class LoadedClassifier:
     model_format: str  # "pytorch" (.pt) or "onnx" (.onnx)
     classifier: object  # torch module, or onnxruntime InferenceSession
-    evaluation_transform: object  # torchvision transform, or a numpy preparation function
+    evaluation_transform: (
+        object  # torchvision transform, or a numpy preparation function
+    )
     class_names: list[str]
     run_name: str
     device: object  # torch.device for .pt, the ONNX Runtime provider in use for .onnx
 
-    def predict_top_guesses(self, rgb_image, number_of_guesses: int) -> list[tuple[str, float]]:
+    def predict_top_guesses(
+        self, rgb_image, number_of_guesses: int
+    ) -> list[tuple[str, float]]:
         import numpy as np
 
         if self.model_format == "pytorch":
             import torch
 
-            image_tensor = self.evaluation_transform(rgb_image).unsqueeze(0).to(self.device)
+            image_tensor = (
+                self.evaluation_transform(rgb_image).unsqueeze(0).to(self.device)
+            )
             with torch.no_grad():
                 logits = self.classifier(image_tensor)[0].float().cpu().numpy()
         else:
             input_name = self.classifier.get_inputs()[0].name
-            logits = self.classifier.run(None, {input_name: self.evaluation_transform(rgb_image)})[0][0]
+            logits = self.classifier.run(
+                None, {input_name: self.evaluation_transform(rgb_image)}
+            )[0][0]
 
         # softmax: raw scores to probabilities that add up to 1 (minus the largest keeps exp from overflowing)
         exponentials = np.exp(logits - logits.max())
         probabilities = exponentials / exponentials.sum()
-        top_class_ids = np.argsort(-probabilities)[: min(number_of_guesses, len(self.class_names))]
-        return [(self.class_names[class_id], float(probabilities[class_id])) for class_id in top_class_ids]
+        top_class_ids = np.argsort(-probabilities)[
+            : min(number_of_guesses, len(self.class_names))
+        ]
+        return [
+            (self.class_names[class_id], float(probabilities[class_id]))
+            for class_id in top_class_ids
+        ]
 
 
 def pad_to_square(image):
@@ -186,7 +211,9 @@ def load_classifier(model_path: str, requested_device) -> LoadedClassifier:
         return load_pytorch_classifier(model_path, choose_device(str(requested_device)))
     if extension == ".onnx":
         return load_onnx_classifier(model_path, str(requested_device))
-    raise SystemExit(f"Unknown model file type {extension!r}: use a .pt file from the notebook or an exported .onnx file.")
+    raise SystemExit(
+        f"Unknown model file type {extension!r}: use a .pt file from the notebook or an exported .onnx file."
+    )
 
 
 def load_pytorch_classifier(model_path: str, device) -> LoadedClassifier:
@@ -199,14 +226,24 @@ def load_pytorch_classifier(model_path: str, device) -> LoadedClassifier:
         def __init__(self, backbone: nn.Module, number_of_classes: int) -> None:
             super().__init__()
             self.backbone = backbone
-            self.number_of_tokens_before_patches = 1 + getattr(backbone.config, "num_register_tokens", 0)
+            self.number_of_tokens_before_patches = 1 + getattr(
+                backbone.config, "num_register_tokens", 0
+            )
             feature_size = 2 * backbone.config.hidden_size
-            self.head = nn.Sequential(nn.LayerNorm(feature_size), nn.Dropout(0.2), nn.Linear(feature_size, number_of_classes))
+            self.head = nn.Sequential(
+                nn.LayerNorm(feature_size),
+                nn.Dropout(0.2),
+                nn.Linear(feature_size, number_of_classes),
+            )
 
         def forward(self, images: torch.Tensor) -> torch.Tensor:
             backbone_output = self.backbone(pixel_values=images)
-            patch_tokens = backbone_output.last_hidden_state[:, self.number_of_tokens_before_patches:]
-            features = torch.cat([backbone_output.pooler_output, patch_tokens.mean(dim=1)], dim=1)
+            patch_tokens = backbone_output.last_hidden_state[
+                :, self.number_of_tokens_before_patches :
+            ]
+            features = torch.cat(
+                [backbone_output.pooler_output, patch_tokens.mean(dim=1)], dim=1
+            )
             return self.head(features)
 
     class PadToSquare:
@@ -235,7 +272,9 @@ def load_pytorch_classifier(model_path: str, device) -> LoadedClassifier:
 
     if artifact.backbone_config is not None:
         backbone_config_values = dict(artifact.backbone_config)
-        backbone_config = AutoConfig.for_model(backbone_config_values.pop("model_type"), **backbone_config_values)
+        backbone_config = AutoConfig.for_model(
+            backbone_config_values.pop("model_type"), **backbone_config_values
+        )
     else:
         raise SystemExit(
             f"{model_path} doesn't contain embedded backbone_config. "
@@ -254,7 +293,9 @@ def load_pytorch_classifier(model_path: str, device) -> LoadedClassifier:
     classifier.load_state_dict(artifact.state_dict)
     classifier.to(device).eval()
     evaluation_transform = make_evaluation_transform(
-        configuration.image_size, artifact.normalisation_mean, artifact.normalisation_standard_deviation
+        configuration.image_size,
+        artifact.normalisation_mean,
+        artifact.normalisation_standard_deviation,
     )
     logger.info(
         f"Loaded {configuration.run_name} ({hugging_face_model_id}, {len(artifact.class_names)} classes) on {device}"
@@ -279,7 +320,9 @@ def read_onnx_model_settings(session, model_path: str) -> OnnxModelSettings:
             class_names=metadata["class_names"].split("\n"),
             image_size=int(metadata["image_size"]),
             normalisation_mean=[float(value) for value in metadata["mean"].split()],
-            normalisation_standard_deviation=[float(value) for value in metadata["std"].split()],
+            normalisation_standard_deviation=[
+                float(value) for value in metadata["std"].split()
+            ],
             run_name=metadata.get("run_name", file_run_name),
         )
     settings_path = os.path.splitext(model_path)[0] + ".txt"
@@ -290,7 +333,9 @@ def read_onnx_model_settings(session, model_path: str) -> OnnxModelSettings:
             class_names=[line for line in lines[3:] if line],
             image_size=int(lines[0]),
             normalisation_mean=[float(value) for value in lines[1].split()],
-            normalisation_standard_deviation=[float(value) for value in lines[2].split()],
+            normalisation_standard_deviation=[
+                float(value) for value in lines[2].split()
+            ],
             run_name=file_run_name,
         )
     raise SystemExit(
@@ -309,12 +354,20 @@ def make_numpy_evaluation_transform(
     from PIL import Image
 
     mean_array = np.array(normalisation_mean, dtype=np.float32)
-    standard_deviation_array = np.array(normalisation_standard_deviation, dtype=np.float32)
+    standard_deviation_array = np.array(
+        normalisation_standard_deviation, dtype=np.float32
+    )
 
     def prepare_image(rgb_image):
-        resized = pad_to_square(rgb_image).resize((image_size, image_size), Image.Resampling.BILINEAR)
-        pixel_values = (np.asarray(resized, dtype=np.float32) / 255.0 - mean_array) / standard_deviation_array
-        return pixel_values.transpose(2, 0, 1)[np.newaxis]  # height, width, channels -> 1, channels, height, width
+        resized = pad_to_square(rgb_image).resize(
+            (image_size, image_size), Image.Resampling.BILINEAR
+        )
+        pixel_values = (
+            np.asarray(resized, dtype=np.float32) / 255.0 - mean_array
+        ) / standard_deviation_array
+        return pixel_values.transpose(2, 0, 1)[
+            np.newaxis
+        ]  # height, width, channels -> 1, channels, height, width
 
     return prepare_image
 
@@ -323,22 +376,32 @@ def load_onnx_classifier(model_path: str, requested_device: str) -> LoadedClassi
     try:
         import onnxruntime
     except ImportError as error:
-        raise SystemExit("onnxruntime is required for .onnx models: pip install onnxruntime") from error
+        raise SystemExit(
+            "onnxruntime is required for .onnx models: pip install onnxruntime"
+        ) from error
 
-    session = onnxruntime.InferenceSession(model_path, providers=choose_onnx_providers(requested_device))
+    session = onnxruntime.InferenceSession(
+        model_path, providers=choose_onnx_providers(requested_device)
+    )
     settings = read_onnx_model_settings(session, model_path)
     number_of_outputs = session.get_outputs()[0].shape[-1]
-    if isinstance(number_of_outputs, int) and number_of_outputs != len(settings.class_names):
+    if isinstance(number_of_outputs, int) and number_of_outputs != len(
+        settings.class_names
+    ):
         raise SystemExit(
             f"{model_path} outputs {number_of_outputs} classes but its settings list {len(settings.class_names)} class names."
         )
     provider_in_use = session.get_providers()[0]
-    logger.info(f"Loaded {settings.run_name} (ONNX, {len(settings.class_names)} classes) on {provider_in_use}")
+    logger.info(
+        f"Loaded {settings.run_name} (ONNX, {len(settings.class_names)} classes) on {provider_in_use}"
+    )
     return LoadedClassifier(
         model_format="onnx",
         classifier=session,
         evaluation_transform=make_numpy_evaluation_transform(
-            settings.image_size, settings.normalisation_mean, settings.normalisation_standard_deviation
+            settings.image_size,
+            settings.normalisation_mean,
+            settings.normalisation_standard_deviation,
         ),
         class_names=settings.class_names,
         run_name=settings.run_name,
@@ -372,7 +435,9 @@ def main() -> None:
             logger.error(f"Not a file: {image_path}")
             continue
         try:
-            guesses = predict_image_classes(image_path, loaded_classifier, arguments.number_of_guesses)
+            guesses = predict_image_classes(
+                image_path, loaded_classifier, arguments.number_of_guesses
+            )
         except OSError as error:
             logger.error(f"Couldn't read {image_path}: {error}")
             continue

@@ -26,3 +26,14 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+## Pre-commit hooks
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+This repository runs two pre-commit checks:
+- clears notebook outputs/execution counts for `*.ipynb`
+- formats Python files with Black
+

@@ -76,17 +76,29 @@ def read_classes(classes_file_path: str) -> list[ClassRow]:
         ]
 
 
-def remove_missing_images(classes: list[ClassRow], output_folder: str) -> list[ClassRow]:
+def remove_missing_images(
+    classes: list[ClassRow], output_folder: str
+) -> list[ClassRow]:
     cleaned_classes = []
     for class_row in classes:
-        existing_paths = [p for p in class_row.image_paths if os.path.isfile(os.path.join(output_folder, p))]
+        existing_paths = [
+            p
+            for p in class_row.image_paths
+            if os.path.isfile(os.path.join(output_folder, p))
+        ]
         removed = len(class_row.image_paths) - len(existing_paths)
         if removed:
-            logger.debug(f"'{class_row.title}': {removed} image(s) deleted, {len(existing_paths)} left")
+            logger.debug(
+                f"'{class_row.title}': {removed} image(s) deleted, {len(existing_paths)} left"
+            )
         if not existing_paths:
             logger.info(f"Dropping class '{class_row.title}': no images left")
             continue
-        cleaned_classes.append(ClassRow(class_row.num, class_row.search_term, class_row.title, existing_paths))
+        cleaned_classes.append(
+            ClassRow(
+                class_row.num, class_row.search_term, class_row.title, existing_paths
+            )
+        )
     return cleaned_classes
 
 
@@ -104,7 +116,12 @@ def write_classes(classes: list[ClassRow], classes_file_path: str) -> None:
         classes_file_path,
         CLASSES_COLUMNS,
         [
-            [class_num, class_row.search_term, class_row.title, "|".join(class_row.image_paths)]
+            [
+                class_num,
+                class_row.search_term,
+                class_row.title,
+                "|".join(class_row.image_paths),
+            ]
             for class_num, class_row in enumerate(classes)
         ],
     )
@@ -115,7 +132,9 @@ def update_class_to_link(classes: list[ClassRow], class_to_link_file_path: str) 
         return
     with open(class_to_link_file_path, "r", encoding="utf-8", newline="") as file:
         links_by_old_num = {row["num"]: row["link"] for row in csv.DictReader(file)}
-    new_num_by_old_num = {class_row.num: class_num for class_num, class_row in enumerate(classes)}
+    new_num_by_old_num = {
+        class_row.num: class_num for class_num, class_row in enumerate(classes)
+    }
     rows = [
         [new_num_by_old_num[old_num], link]
         for old_num, link in links_by_old_num.items()
@@ -131,8 +150,12 @@ class AnnotationStore:
 
     def __init__(self, file_path: str):
         self.file_path = file_path
-        self.classes_by_image: dict[str, str] = {}  # file order; editing an image keeps its row in place
-        self.history: list[tuple[str, str | None]] = []  # (image, class before the change) for undo
+        self.classes_by_image: dict[str, str] = (
+            {}
+        )  # file order; editing an image keeps its row in place
+        self.history: list[tuple[str, str | None]] = (
+            []
+        )  # (image, class before the change) for undo
         if os.path.isfile(file_path) and os.path.getsize(file_path) > 0:
             with open(file_path, "r", encoding="utf-8", newline="") as f:
                 for row in csv.DictReader(f):
@@ -159,7 +182,10 @@ class AnnotationStore:
     def find_class(self, name: str) -> str | None:
         # existing class with this name, ignoring case and surrounding spaces
         wanted = name.strip().lower()
-        return next((existing for existing in self.class_ids if existing.lower() == wanted), None)
+        return next(
+            (existing for existing in self.class_ids if existing.lower() == wanted),
+            None,
+        )
 
     def set(self, image: str, class_name: str) -> None:
         class_name = self.find_class(class_name) or class_name.strip()
@@ -169,7 +195,9 @@ class AnnotationStore:
         self.history.append((image, previous))
         self.classes_by_image[image] = class_name
         self.save()
-        logger.info(f"{image} -> {class_name}" + (f" (was {previous})" if previous else ""))
+        logger.info(
+            f"{image} -> {class_name}" + (f" (was {previous})" if previous else "")
+        )
 
     def remove(self, image: str) -> None:
         # image deleted from the dataset: drop its row too (not undoable, like the deletion itself)
@@ -187,7 +215,10 @@ class AnnotationStore:
         else:
             self.classes_by_image[image] = previous
         self.save()
-        logger.info(f"Undid change to {image}" + (f", back to {previous}" if previous else ", not annotated"))
+        logger.info(
+            f"Undid change to {image}"
+            + (f", back to {previous}" if previous else ", not annotated")
+        )
         return image
 
     def save(self) -> None:
@@ -201,7 +232,9 @@ class AnnotationStore:
                 writer.writerow([class_ids[class_name], class_name, image])
         os.replace(temp_file_path, self.file_path)
 
-    def class_for_title(self, title: str, images_by_title: dict[str, list[str]], exclude: str) -> str | None:
+    def class_for_title(
+        self, title: str, images_by_title: dict[str, list[str]], exclude: str
+    ) -> str | None:
         # class given to another image of the same product
         for image in images_by_title.get(title, []):
             if image != exclude and image in self.classes_by_image:
@@ -209,7 +242,9 @@ class AnnotationStore:
         return None
 
 
-def rank_classes(query: str, class_counts: dict[str, int], title: str, preferred: list[str]) -> list[str]:
+def rank_classes(
+    query: str, class_counts: dict[str, int], title: str, preferred: list[str]
+) -> list[str]:
     # search-engine style suggestions for what was typed so far
     query = query.strip().lower()
 
@@ -218,7 +253,10 @@ def rank_classes(query: str, class_counts: dict[str, int], title: str, preferred
         title = title.lower()
         others = sorted(
             (name for name in class_counts if name not in preferred),
-            key=lambda name: (-difflib.SequenceMatcher(None, name.lower(), title).ratio(), name.lower()),
+            key=lambda name: (
+                -difflib.SequenceMatcher(None, name.lower(), title).ratio(),
+                name.lower(),
+            ),
         )
         return list(preferred) + others
 
@@ -251,19 +289,32 @@ def delete_image(output_folder: str, image_path: str) -> None:
     # (re-add it to classes.txt by hand in that case)
     deleted_folder = os.path.join(output_folder, "deleted")
     os.makedirs(deleted_folder, exist_ok=True)
-    shutil.move(os.path.join(output_folder, image_path), os.path.join(deleted_folder, image_path))
+    shutil.move(
+        os.path.join(output_folder, image_path),
+        os.path.join(deleted_folder, image_path),
+    )
 
     # regenerate classes.txt and class-to-link.txt straight away (a product with no images left is dropped),
     # so quitting at any point leaves them correct
     classes_file_path = os.path.join(output_folder, "classes.txt")
-    cleaned_classes = remove_missing_images(read_classes(classes_file_path), output_folder)
+    cleaned_classes = remove_missing_images(
+        read_classes(classes_file_path), output_folder
+    )
     write_classes(cleaned_classes, classes_file_path)
-    update_class_to_link(cleaned_classes, os.path.join(output_folder, "class-to-link.txt"))
+    update_class_to_link(
+        cleaned_classes, os.path.join(output_folder, "class-to-link.txt")
+    )
     logger.info(f"Deleted {image_path}")
 
 
 class Annotator:
-    def __init__(self, root: tk.Tk, output_folder: str, items: list[ImageItem], store: AnnotationStore):
+    def __init__(
+        self,
+        root: tk.Tk,
+        output_folder: str,
+        items: list[ImageItem],
+        store: AnnotationStore,
+    ):
         self.root = root
         self.output_folder = output_folder
         self.store = store
@@ -272,11 +323,16 @@ class Annotator:
         for item in items:
             self.images_by_title.setdefault(item.title, []).append(item.image_path)
         # open on the first image that isn't annotated yet
-        self.index = next((i for i, item in enumerate(items) if store.get(item.image_path) is None), len(items) - 1)
+        self.index = next(
+            (i for i, item in enumerate(items) if store.get(item.image_path) is None),
+            len(items) - 1,
+        )
         self.index = max(self.index, 0)
         self.deleted = 0
         # class given most recently: what Enter uses when nothing is typed (starts from the file's last row)
-        self.last_class_name: str | None = next(reversed(store.classes_by_image.values()), None)
+        self.last_class_name: str | None = next(
+            reversed(store.classes_by_image.values()), None
+        )
         self.suggestions: list[str] = []
         self.highlight = -1  # -1: nothing highlighted, Enter uses what is typed
         self.last_delete_key_time = 0.0
@@ -286,14 +342,18 @@ class Annotator:
         left = tk.Frame(root)
         left.pack(side=tk.LEFT, fill=tk.Y, padx=(10, 0), pady=10)
         tk.Label(left, text="Classes", font=("Helvetica", 14, "bold")).pack(anchor="w")
-        self.class_list = tk.Listbox(left, width=34, font=("Menlo", 12), activestyle="none", takefocus=0)
+        self.class_list = tk.Listbox(
+            left, width=34, font=("Menlo", 12), activestyle="none", takefocus=0
+        )
         self.class_list.pack(fill=tk.Y, expand=True)
         self.class_list.bind("<Double-Button-1>", lambda _: self.pick_from_class_list())
 
         # right pane: product title, image, then the entry with suggestions at the bottom
         right = tk.Frame(root)
         right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=10, pady=10)
-        self.title_label = tk.Label(right, font=("Helvetica", 16, "bold"), wraplength=MAX_IMAGE_SIZE[0])
+        self.title_label = tk.Label(
+            right, font=("Helvetica", 16, "bold"), wraplength=MAX_IMAGE_SIZE[0]
+        )
         self.title_label.pack()
         self.info_label = tk.Label(right, font=("Helvetica", 11), fg="#666")
         self.info_label.pack()
@@ -303,10 +363,16 @@ class Annotator:
         self.image_label.pack(expand=True)
 
         self.entry_text = tk.StringVar()
-        self.entry = tk.Entry(right, textvariable=self.entry_text, font=("Helvetica", 18))
+        self.entry = tk.Entry(
+            right, textvariable=self.entry_text, font=("Helvetica", 18)
+        )
         self.entry.pack(fill=tk.X, pady=(10, 0))
         self.suggestion_list = tk.Listbox(
-            right, height=MAX_SUGGESTIONS, font=("Helvetica", 14), activestyle="none", takefocus=0
+            right,
+            height=MAX_SUGGESTIONS,
+            font=("Helvetica", 14),
+            activestyle="none",
+            takefocus=0,
         )
         self.suggestion_list.pack(fill=tk.X)
         self.suggestion_list.bind("<Button-1>", lambda e: self.click_suggestion(e))
@@ -344,7 +410,9 @@ class Annotator:
     def refresh_class_list(self) -> None:
         counts = self.store.class_counts
         self.class_list.delete(0, tk.END)
-        for name, class_id in sorted(self.store.class_ids.items(), key=lambda kv: kv[1]):
+        for name, class_id in sorted(
+            self.store.class_ids.items(), key=lambda kv: kv[1]
+        ):
             self.class_list.insert(tk.END, f"{class_id:>3}  {name} ({counts[name]})")
 
     def show(self) -> None:
@@ -360,13 +428,18 @@ class Annotator:
         self.image_label.config(image=self.photo)
         self.title_label.config(text=item.title)
 
-        annotated = sum(1 for i in self.items if self.store.get(i.image_path) is not None)
-        self.root.title(f"Annotate - image {self.index + 1} of {len(self.items)}, {annotated} annotated")
+        annotated = sum(
+            1 for i in self.items if self.store.get(i.image_path) is not None
+        )
+        self.root.title(
+            f"Annotate - image {self.index + 1} of {len(self.items)}, {annotated} annotated"
+        )
         self.info_label.config(text=item.image_path)
         current = self.store.get(item.image_path)
         if current:
             self.current_class_label.config(
-                text=f"Annotated: {self.store.class_ids[current]} '{current}'", fg="#1a7f37"
+                text=f"Annotated: {self.store.class_ids[current]} '{current}'",
+                fg="#1a7f37",
             )
         else:
             self.current_class_label.config(text="Not annotated", fg="#c05000")
@@ -385,9 +458,15 @@ class Annotator:
         # nothing typed: Enter uses the image's own class if it already has one (so revisiting keeps it),
         # otherwise the last class given. The class of another image of the same product comes next in the list.
         first_choice = self.store.get(item.image_path) or self.last_class_name
-        same_product_class = self.store.class_for_title(item.title, self.images_by_title, item.image_path)
-        preferred = [name for name in dict.fromkeys([first_choice, same_product_class]) if name]
-        self.suggestions = rank_classes(typed, self.store.class_counts, item.title, preferred)[:MAX_SUGGESTIONS]
+        same_product_class = self.store.class_for_title(
+            item.title, self.images_by_title, item.image_path
+        )
+        preferred = [
+            name for name in dict.fromkeys([first_choice, same_product_class]) if name
+        ]
+        self.suggestions = rank_classes(
+            typed, self.store.class_counts, item.title, preferred
+        )[:MAX_SUGGESTIONS]
         # preselected, so it's one Enter; while typing, Enter uses the typed text
         self.highlight = 0 if (not typed.strip() and preferred) else -1
         self.redraw_suggestions()
@@ -402,7 +481,9 @@ class Annotator:
             self.suggestion_list.see(self.highlight)
         text = self.describe_enter()
         # new classes in orange so a typo stands out before Enter
-        self.status_label.config(text=text, fg="#c05000" if "NEW class" in text else "#1a7f37")
+        self.status_label.config(
+            text=text, fg="#c05000" if "NEW class" in text else "#1a7f37"
+        )
 
     def describe_enter(self) -> str:
         # what Enter will do right now, so a typo never silently becomes a new class
@@ -411,7 +492,9 @@ class Annotator:
             return "Enter: next image, no change"
         existing = self.store.find_class(name)
         if existing:
-            return f"Enter: existing class {self.store.class_ids[existing]} '{existing}'"
+            return (
+                f"Enter: existing class {self.store.class_ids[existing]} '{existing}'"
+            )
         return f"Enter: NEW class '{name.strip()}'"
 
     def chosen_name(self) -> str:
@@ -431,7 +514,9 @@ class Annotator:
     def move_highlight(self, step: int) -> str:
         if self.suggestions:
             # -1 (back to what is typed) .. last suggestion
-            self.highlight = max(-1, min(len(self.suggestions) - 1, self.highlight + step))
+            self.highlight = max(
+                -1, min(len(self.suggestions) - 1, self.highlight + step)
+            )
             self.suggestion_list.selection_clear(0, tk.END)
             self.redraw_suggestions()
         return "break"  # keep the cursor where it is in the entry
@@ -468,7 +553,9 @@ class Annotator:
         name = self.chosen_name()
         if name:
             self.store.set(self.current_item().image_path, name)
-            self.last_class_name = self.store.get(self.current_item().image_path)  # stored spelling of the class
+            self.last_class_name = self.store.get(
+                self.current_item().image_path
+            )  # stored spelling of the class
             self.refresh_class_list()
         if self.index < len(self.items) - 1:
             self.index += 1
@@ -496,7 +583,9 @@ class Annotator:
         delete_image(self.output_folder, item.image_path)
         self.store.remove(item.image_path)
         self.deleted += 1
-        self.index = min(self.index, len(self.items) - 1)  # same index is now the next image
+        self.index = min(
+            self.index, len(self.items) - 1
+        )  # same index is now the next image
         self.refresh_class_list()
         self.show()
         return "break"
@@ -506,7 +595,10 @@ class Annotator:
         if image is None:
             return
         # jump to the image whose change was undone
-        self.index = next((i for i, item in enumerate(self.items) if item.image_path == image), self.index)
+        self.index = next(
+            (i for i, item in enumerate(self.items) if item.image_path == image),
+            self.index,
+        )
         self.refresh_class_list()
         self.show()
 
@@ -517,10 +609,14 @@ if __name__ == "__main__":
 
     image_items = [
         ImageItem(class_row.title, image_path)
-        for class_row in read_classes(os.path.join(arguments.output_folder, "classes.txt"))
+        for class_row in read_classes(
+            os.path.join(arguments.output_folder, "classes.txt")
+        )
         for image_path in class_row.image_paths
     ]
-    annotation_store = AnnotationStore(os.path.join(arguments.output_folder, "annotated-classes.txt"))
+    annotation_store = AnnotationStore(
+        os.path.join(arguments.output_folder, "annotated-classes.txt")
+    )
     logger.info(
         f"{len(image_items)} images, {len(annotation_store.classes_by_image)} already annotated, "
         f"{len(annotation_store.class_ids)} classes so far"
