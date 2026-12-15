@@ -93,11 +93,6 @@ The notebook does these steps:
 4. It compares the runs and writes `model_output/model_comparison.json`.
 
 The notebook reuses `prepared_dataset/` on the next run. If `annotated-classes.txt` or the preparation values in the first code cell change, the notebook builds the folder again. To force a new split, set `REBUILD_PREPARED_DATASET = True`.
-
-Example: training curves for the run `dinov3-base-unfreeze2`. The dashed line marks the best epoch. The notebook keeps the model from that epoch.
-
-![Training and validation curves](examples/training_curves.png)
-
 ## 5. Quantize the model (optional)
 
 Quantization stores the model weights as 8-bit integers (int8) instead of 32-bit floats. The model file becomes smaller and inference on the CPU becomes faster. The accuracy can drop a small amount. The notebook measures the change for you.
