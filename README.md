@@ -119,11 +119,6 @@ Example: test-set confusion matrices for the run `dinov3-base-unfreeze2` (43 tes
 | Before: ONNX float32, 43 of 43 correct | After: int8 dynamic, 42 of 43 correct |
 | --- | --- |
 | ![Confusion matrix of the float32 ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_onnx_float32.png) | ![Confusion matrix of the int8 dynamic ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_int8-dynamic.png) |
-
-The change matrix shows the difference between the two models. Quantization moved one MEGA image from MEGA to NANO. All other predictions stayed the same.
-
-![Change matrix, int8 dynamic minus float32](examples/confusion_matrix_dinov3-base-unfreeze2_int8-dynamic_change.png)
-
 ## 6. Classify images
 
 Classify image files:
