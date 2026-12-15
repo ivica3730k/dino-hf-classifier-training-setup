@@ -6,49 +6,34 @@ This repository trains an image classifier on top of a DINO backbone. It contain
 
 ```mermaid
 flowchart TD
-    IMG[("dataset/<br>original images")]
+    DATASET[("dataset/<br>original images<br>annotated-classes.txt")]
+    PREP[("prepared_dataset/<br>resized images<br>train.txt, val.txt, test.txt")]
+    OUT[("model_output/<br>classifier_&lt;run&gt;.pt<br>model_comparison.json<br>*.onnx")]
 
     subgraph ANNOTATE["annotate-dataset.py"]
-        A1["Show each image"] --> A2["You type its class"]
+        A1["Label each image"]
     end
-
-    LABELS[("dataset/annotated-classes.txt")]
 
     subgraph TRAIN["dino-classifier-training.ipynb"]
-        T1["Check the environment"] --> T2["Prepare: copy and resize the annotated images,<br>split each class into train/val/test"]
-        T2 --> T3["Train each configuration"] --> T4["Compare the runs"]
+        T1["Copy, resize, and split the annotated images"] --> T2["Train and compare the models"]
     end
-
-    PREP[("prepared_dataset/<br>resized images, train.txt, val.txt, test.txt")]
-    PT[("model_output/&lt;run&gt;/classifier_&lt;run&gt;.pt")]
-    CMP[("model_output/model_comparison.json")]
 
     subgraph QUANTIZE["quantize-model.ipynb (optional)"]
-        Q1["Export to ONNX float32"] --> Q2["Quantize to int8<br>(calibrate on train images)"]
-        Q2 --> Q3["Compare accuracy, size, and speed<br>on test images"]
+        Q1["Export to ONNX and quantize to int8"]
     end
-
-    ONNX[("model_output/&lt;run&gt;/*.onnx")]
 
     subgraph INFER["inference.py / webcam-inference.py"]
         I1["Classify image files or webcam frames"]
     end
 
-    IMG --> A1
-    A2 --> LABELS
-    IMG --> T2
-    LABELS --> T2
-    T2 --> PREP
-    PREP --> T3
-    T3 --> PT
-    T4 --> CMP
-    PT --> Q1
-    CMP -. "picks the best run" .-> Q1
-    PREP --> Q2
-    PREP --> Q3
-    Q2 --> ONNX
-    PT --> I1
-    ONNX --> I1
+    DATASET <-- "reads images, writes labels" --> A1
+    DATASET --> T1
+    T1 --> PREP
+    PREP --> T2
+    T2 --> OUT
+    PREP --> Q1
+    OUT <-- "reads .pt, writes .onnx" --> Q1
+    OUT -- ".pt or .onnx" --> I1
 ```
 
 You do the steps in this order:
