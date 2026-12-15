@@ -14,7 +14,7 @@ Base repository for preparing image datasets, annotating classes, training DINO-
 
 2. **Prepare your dataset files in `dataset/`**
    - put raw/unlabeled images in `dataset/`
-   - ensure `classes.txt` is already present in `dataset/` (it is generated automatically by internal data preparation tooling before this workflow)
+   - run the notebook workflow to generate `classes.txt`, then keep it in `dataset/` for annotation/inference steps
 
 3. **Annotate images (annotation tool)**
 
@@ -45,7 +45,7 @@ Base repository for preparing image datasets, annotating classes, training DINO-
 ## Dataset layout/reference
 
 - Put raw/unlabeled images in: `dataset/`
-- `classes.txt` is generated automatically by internal data preparation tooling
+- `classes.txt` is generated automatically by the notebook workflow
 - Class annotations are written to: `dataset/annotated-classes.txt` by `annotate-dataset.py`
 
 ## Pre-commit hooks
