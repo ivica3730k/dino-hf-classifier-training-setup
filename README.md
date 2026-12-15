@@ -5,12 +5,12 @@ Base repository for preparing image datasets, annotating classes, training DINO-
 ## Dataset layout
 
 - Put raw/unlabeled images in: `dataset/`
-- `classes.txt` is generated automatically by the scrape workflow/tooling
+- `classes.txt` is generated automatically by the scrape workflow/tooling (do not create/edit it manually)
 - Class annotations are written to: `dataset/annotated-classes.txt` by `annotate-dataset.py`
 
 ## Main workflow
 
-1. Scrape/download raw images into `dataset/` (this also generates `classes.txt`)
+1. Run the scrape workflow/tooling to populate `dataset/` and auto-generate `classes.txt`
 2. Annotate images:
    - `python annotate-dataset.py --output_folder dataset`
 3. Train models in notebook:
