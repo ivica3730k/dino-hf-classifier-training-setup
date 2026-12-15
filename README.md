@@ -94,6 +94,10 @@ The notebook does these steps:
 
 The notebook reuses `prepared_dataset/` on the next run. If `annotated-classes.txt` or the preparation values in the first code cell change, the notebook builds the folder again. To force a new split, set `REBUILD_PREPARED_DATASET = True`.
 
+Example: training curves for the run `dinov3-base-unfreeze2`. The dashed line marks the best epoch. The notebook keeps the model from that epoch.
+
+![Training and validation curves](examples/training_curves.png)
+
 ## 5. Quantize the model (optional)
 
 Quantization stores the model weights as 8-bit integers (int8) instead of 32-bit floats. The model file becomes smaller and inference on the CPU becomes faster. The accuracy can drop a small amount. The notebook measures the change for you.
@@ -110,11 +114,15 @@ The notebook writes these files to `model_output/<run name>/`:
 
 It also compares the accuracy, file size, and speed of each model.
 
-Example: test-set confusion matrices for the run `dinov3-base-unfreeze2` (43 test images, 4 classes), before and after quantization. The int8 model gets one more MEGA image wrong.
+Example: test-set confusion matrices for the run `dinov3-base-unfreeze2` (43 test images, 4 classes), before and after dynamic int8 quantization. The int8 model is the model in the inference examples in step 6.
 
-| Before: ONNX float32, 43 of 43 correct | After: int8 static (percentile calibration), 42 of 43 correct |
+| Before: ONNX float32, 43 of 43 correct | After: int8 dynamic, 42 of 43 correct |
 | --- | --- |
-| ![Confusion matrix of the float32 ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_onnx_float32.png) | ![Confusion matrix of the int8 static ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_int8-static-percentile.png) |
+| ![Confusion matrix of the float32 ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_onnx_float32.png) | ![Confusion matrix of the int8 dynamic ONNX model](examples/confusion_matrix_dinov3-base-unfreeze2_int8-dynamic.png) |
+
+The change matrix shows the difference between the two models. Quantization moved one MEGA image from MEGA to NANO. All other predictions stayed the same.
+
+![Change matrix, int8 dynamic minus float32](examples/confusion_matrix_dinov3-base-unfreeze2_int8-dynamic_change.png)
 
 ## 6. Classify images
 
