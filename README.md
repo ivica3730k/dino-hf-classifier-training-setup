@@ -6,17 +6,49 @@ This repository trains an image classifier on top of a DINO backbone. It contain
 
 ```mermaid
 flowchart TD
-    A["Images in dataset/"] --> B["annotate-dataset.py"]
-    B --> C["dataset/annotated-classes.txt"]
-    A --> D["dino-classifier-training.ipynb"]
-    C --> D
-    D --> E["prepared_dataset/<br>resized images, train/val/test split"]
-    D --> F["model_output/&lt;run&gt;/classifier_&lt;run&gt;.pt"]
-    F --> G["quantize-model.ipynb (optional)"]
-    E --> G
-    G --> H["model_output/&lt;run&gt;/*.onnx<br>float32 and int8"]
-    F --> I["inference.py<br>webcam-inference.py"]
-    H --> I
+    IMG[("dataset/<br>original images")]
+
+    subgraph ANNOTATE["annotate-dataset.py"]
+        A1["Show each image"] --> A2["You type its class"]
+    end
+
+    LABELS[("dataset/annotated-classes.txt")]
+
+    subgraph TRAIN["dino-classifier-training.ipynb"]
+        T1["Check the environment"] --> T2["Prepare: copy and resize the annotated images,<br>split each class into train/val/test"]
+        T2 --> T3["Train each configuration"] --> T4["Compare the runs"]
+    end
+
+    PREP[("prepared_dataset/<br>resized images, train.txt, val.txt, test.txt")]
+    PT[("model_output/&lt;run&gt;/classifier_&lt;run&gt;.pt")]
+    CMP[("model_output/model_comparison.json")]
+
+    subgraph QUANTIZE["quantize-model.ipynb (optional)"]
+        Q1["Export to ONNX float32"] --> Q2["Quantize to int8<br>(calibrate on train images)"]
+        Q2 --> Q3["Compare accuracy, size, and speed<br>on test images"]
+    end
+
+    ONNX[("model_output/&lt;run&gt;/*.onnx")]
+
+    subgraph INFER["inference.py / webcam-inference.py"]
+        I1["Classify image files or webcam frames"]
+    end
+
+    IMG --> A1
+    A2 --> LABELS
+    IMG --> T2
+    LABELS --> T2
+    T2 --> PREP
+    PREP --> T3
+    T3 --> PT
+    T4 --> CMP
+    PT --> Q1
+    CMP -. "picks the best run" .-> Q1
+    PREP --> Q2
+    PREP --> Q3
+    Q2 --> ONNX
+    PT --> I1
+    ONNX --> I1
 ```
 
 You do the steps in this order:
